@@ -41,7 +41,8 @@ As palavras podem ser trocadas, desde que uma não esteja dentro da outra ("Desl
 - **Ajustes automáticos:** com bateria baixa, troca por um ciclo mais longo; volta ao normal alguns minutos antes do despertador.
 - **Relatório de bateria:** quanto a bateria cai por hora com a tela apagada, em economia e no normal (últimos 7 dias).
 - **Backup:** copia, envia e restaura as automações como texto (em Diagnóstico).
-- **Pausar 1 hora:** pelo app, pela notificação "Pulso" ou pelo botão do painel rápido. Na notificação, o botão vira "Retomar" e o texto mostra até que horas fica pausado.
+- **Pausar 1 hora:** pelo app, pela notificação ou pelo botão do painel rápido. Na notificação, o botão vira "Retomar" e o texto mostra até que horas fica pausado.
+- **Uma notificação só:** a da palavra de sinal é também a notificação fixa do Pulso (com uma automação, aparece uma notificação). A de estado ("Em funcionamento") só aparece enquanto não há sinal na barra, por exemplo logo depois de ligar ou reiniciar.
 - **Conferência:** 1 min depois de voltar ao normal, confere se os dados voltaram. Se não voltaram, reenvia o sinal e, se ainda falhar, avisa.
 - **Respeita você:** se você mesmo desligou os dados, o Pulso não religa.
 - **Retoma sozinho** depois de reiniciar o celular ou atualizar o app.

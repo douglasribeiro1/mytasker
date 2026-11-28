@@ -125,7 +125,7 @@ public class TutorialActivity extends Activity {
                 + "Pausa, carregando e Wi-Fi valem acima dos horários.", null, null);
 
         passo(root, "7. Atalhos",
-                "• \"Pausar tudo por 1 hora\": na tela do app e na notificação \"Pulso\" (botão \"Pausar 1 h\"; "
+                "• \"Pausar tudo por 1 hora\": na tela do app e na notificação do Pulso (botão \"Pausar 1 h\"; "
                 + "pausado, ele vira \"Retomar\" e o texto mostra até que horas). Volta sozinho.\n"
                 + "• Se você apagar a notificação, o Pulso coloca de volta. Ela só some quando você desliga o Pulso.\n"
                 + "• Painel rápido: puxe o painel → lápis (editar) → arraste o botão \"Pulso\". "

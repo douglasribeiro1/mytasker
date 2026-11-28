@@ -99,20 +99,12 @@ public class AutomacaoActivity extends Activity {
         off = ui.numero(t, "Economia (min)", a.offMin);
         on = ui.numero(t, "Normal (min)", a.onMin);
 
-        ui.rotulo(root, "Sair da economia", "Quando o celular é usado:\n"
+        ui.rotulo(root, "Sair da economia", "Volta ao normal enquanto durar qualquer uma destas situações.\n\n"
+                + "Ao usar o celular:\n"
                 + "• Ao acender a tela: qualquer toque na tela volta ao normal.\n"
                 + "• Ao desbloquear: olhar as horas não interrompe.\n"
-                + "• Nunca: o ciclo segue mesmo com o celular em uso.");
-        LinearLayout cSair = ui.cartao(root);
-        sair = new RadioGroup(this);
-        sairTela = radio(sair, "Ao acender a tela");
-        sairDesbloqueio = radio(sair, "Ao desbloquear");
-        sairNunca = radio(sair, "Nunca");
-        sair.check(Automacao.SAIR_DESBLOQUEIO.equals(a.sair) ? sairDesbloqueio.getId()
-                : Automacao.SAIR_NUNCA.equals(a.sair) ? sairNunca.getId() : sairTela.getId());
-        cSair.addView(sair);
-
-        ui.rotulo(root, "Suspender a economia", "Enquanto uma destas situações durar, fica tudo normal.\n\n"
+                + "• Nunca: o ciclo segue mesmo com o celular em uso.\n\n"
+                + "Também:\n"
                 + "• Chamadas: ligação comum, WhatsApp, Meet e outros.\n"
                 + "• Música ou podcast: qualquer app tocando áudio, mesmo com a tela apagada.\n"
                 + "• Envio ou download: antes de cortar, o Pulso mede o tráfego por 10 s. Se estiver "
@@ -120,6 +112,15 @@ public class AutomacaoActivity extends Activity {
                 + "• Bluetooth: só os aparelhos que você escolher (o carro, um fone).\n\n"
                 + "Se a rotina desliga o Wi-Fi, não marque \"No Wi-Fi\".");
         LinearLayout cSusp = ui.cartao(root);
+        cSusp.addView(subtitulo("Ao usar o celular", false));
+        sair = new RadioGroup(this);
+        sairTela = radio(sair, "Ao acender a tela");
+        sairDesbloqueio = radio(sair, "Ao desbloquear");
+        sairNunca = radio(sair, "Nunca");
+        sair.check(Automacao.SAIR_DESBLOQUEIO.equals(a.sair) ? sairDesbloqueio.getId()
+                : Automacao.SAIR_NUNCA.equals(a.sair) ? sairNunca.getId() : sairTela.getId());
+        cSusp.addView(sair);
+        cSusp.addView(subtitulo("Também", true));
         chamada = ui.caixa(cSusp, "Em chamadas", a.chamada);
         audio = ui.caixa(cSusp, "Tocando música ou podcast", a.audio);
         transferencia = ui.caixa(cSusp, "Enviando ou baixando arquivos", a.transferencia);
@@ -253,6 +254,23 @@ public class AutomacaoActivity extends Activity {
         avisarServico();
         ui.toast(trocouPalavras || nova ? "Salvo. Agora crie/atualize as rotinas com essas palavras." : "Salvo.");
         finish();
+    }
+
+    /** Subtítulo dentro de um quadro; separado = com uma linha fina acima. */
+    private View subtitulo(String texto, boolean separado) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        if (separado) {
+            View linha = new View(this);
+            linha.setBackgroundColor(ui.borda);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(1));
+            lp.setMargins(0, ui.dp(10), 0, ui.dp(10));
+            l.addView(linha, lp);
+        }
+        TextView t = ui.texto(texto, 13, ui.suave);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        l.addView(t);
+        return l;
     }
 
     /** Campos extras que só aparecem com a caixa marcada. */
