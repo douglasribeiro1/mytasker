@@ -90,6 +90,11 @@ public class CicloService extends Service {
     private final Handler h = new Handler(Looper.getMainLooper());
     private boolean registrado;
     private boolean emPrimeiroPlano;
+    /**
+     * Uma notificação só: a de sinal da primeira automação é também a notificação fixa do serviço
+     * (com o estado da pausa e o botão). 0 = ainda não há sinal na barra; aí vale a notificação de estado.
+     */
+    private int dono;
 
     // resultado de calcular()
     private int modo;
@@ -179,15 +184,7 @@ public class CicloService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
         int id = intent != null ? intent.getIntExtra(EXTRA_ID, -1) : -1;
-        if (!emPrimeiroPlano) {
-            Notification n = resumo();
-            if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(RESUMO_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-            } else {
-                startForeground(RESUMO_ID, n);
-            }
-            emPrimeiroPlano = true;
-        }
+        if (!emPrimeiroPlano) assumirPrimeiroPlano();
         if (ACTION_PARAR_ASSIM.equals(action) && prefs.getBoolean("enabled", false)) {
             // Resposta "Parar o Pulso" à pergunta: desliga sem religar os dados que você desligou.
             prefs.edit().putBoolean("enabled", false).apply();
@@ -814,25 +811,119 @@ public class CicloService extends Service {
         publicarAgora(a, palavra, detalhe);
     }
 
+    /**
+     * Sai como notificação NOVA: alterna entre dois números por automação (posta a nova, depois apaga a
+     * velha). Assim dá para ela ser também a notificação fixa do serviço, que o Android não deixa apagar.
+     */
     private void publicarAgora(Automacao a, String palavra, String detalhe) {
-        prefs.edit().putString(a.k() + "publicado", palavra)
-                .putLong(a.k() + "publicado_em", System.currentTimeMillis()).apply();
-        String texto = "Pulso" + (detalhe != null ? " · " + detalhe : "");
+        String k = a.k();
+        int velho = idNotificacao(a);
+        prefs.edit().putString(k + "publicado", palavra).putString(k + "detalhe", detalhe != null ? detalhe : "")
+                .putLong(k + "publicado_em", System.currentTimeMillis())
+                .putInt(k + "slot", 1 - prefs.getInt(k + "slot", 0)).apply();
+        int novo = idNotificacao(a);
+        Notification n = notificacaoSinal(a);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (dono == 0 || dono == a.id) {
+            boolean eraEstado = dono == 0;
+            primeiroPlano(novo, n);
+            dono = a.id;
+            if (eraEstado) nm.cancel(RESUMO_ID);
+        } else {
+            nm.notify(novo, n);
+        }
+        nm.cancel(velho);
+    }
+
+    private int idNotificacao(Automacao a) {
+        return NOTIF_BASE + a.id * 2 + prefs.getInt(a.k() + "slot", 0);
+    }
+
+    private boolean pausado() {
+        return prefs.getLong("pausa_ate", 0) > System.currentTimeMillis();
+    }
+
+    /**
+     * Título = palavra de sinal. Texto = só textos fixos (nunca nomes), para não disparar outra rotina.
+     * Mostra se está pausado e o botão certo (Pausar 1 h / Retomar).
+     */
+    private Notification notificacaoSinal(Automacao a) {
+        String k = a.k();
+        String palavra = prefs.getString(k + "publicado", a.on);
+        String detalhe = prefs.getString(k + "detalhe", "");
+        long pausa = prefs.getLong("pausa_ate", 0);
+        boolean p = pausa > System.currentTimeMillis();
+        String texto = p ? "Pausado até " + hora(pausa) : "Pulso" + (detalhe.isEmpty() ? "" : " · " + detalhe);
         PendingIntent abrir = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(this, CHANNEL)
+        Notification.Builder b = new Notification.Builder(this, CHANNEL);
+        // Sinal precisa sair na hora: o Android 12+ pode atrasar até 10 s a notificação fixa de um serviço.
+        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        return b
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(palavra)
                 .setContentText(texto)
                 .setContentIntent(abrir)
                 .setDeleteIntent(servico(ACTION_REPOR, a.id, 4))
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
                 .setShowWhen(true)
-                .setWhen(System.currentTimeMillis())
+                .setWhen(prefs.getLong(k + "publicado_em", System.currentTimeMillis()))
+                .addAction(new Notification.Action.Builder(null, p ? "Retomar" : "Pausar " + PAUSA_MIN / 60 + " h",
+                        acaoPausa(p)).build())
                 .build();
+    }
+
+    private PendingIntent acaoPausa(boolean pausadoAgora) {
+        Intent acao = new Intent(this, CicloService.class).setAction(pausadoAgora ? ACTION_RETOMAR : ACTION_PAUSAR)
+                .putExtra(EXTRA_DA_NOTIFICACAO, true);
+        return PendingIntent.getForegroundService(this, 10, acao,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private void primeiroPlano(int nid, Notification n) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(nid, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(nid, n);
+        }
+        emPrimeiroPlano = true;
+    }
+
+    /**
+     * Começo do serviço: se já há um sinal na barra (o app foi fechado pelo sistema e reaberto), ele vira a
+     * notificação fixa. Senão, a de estado ("Em funcionamento"/"Iniciando"), até o primeiro sinal.
+     */
+    private void assumirPrimeiroPlano() {
+        if (prefs.getBoolean("enabled", false) && prefs.getLong("inicio_ate", 0) <= 0) {
+            for (Automacao a : Automacao.carregar(prefs)) {
+                if (a.ativo && !prefs.getString(a.k() + "publicado", "").isEmpty()) {
+                    primeiroPlano(idNotificacao(a), notificacaoSinal(a));
+                    dono = a.id;
+                    getSystemService(NotificationManager.class).cancel(RESUMO_ID);
+                    return;
+                }
+            }
+        }
+        dono = 0;
+        primeiroPlano(RESUMO_ID, resumo());
+    }
+
+    /** A pausa começou ou acabou: troca texto e botão das notificações de sinal, no lugar (sem sinal novo). */
+    private void atualizarBotoes() {
+        boolean p = pausado();
+        if (p == prefs.getBoolean("botao_pausado", false)) return;
+        prefs.edit().putBoolean("botao_pausado", p).apply();
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.cancel(NOTIF_BASE + a.id);
-        nm.notify(NOTIF_BASE + a.id, n);
+        for (Automacao a : Automacao.carregar(prefs)) {
+            if (!a.ativo || prefs.getString(a.k() + "publicado", "").isEmpty()) continue;
+            if (adiados.containsKey(a.id)) continue;
+            // Acabou de sair como notificação nova: já está com o botão certo.
+            if (System.currentTimeMillis() - prefs.getLong(a.k() + "publicado_em", 0) < 2000) continue;
+            Notification n = notificacaoSinal(a);
+            if (dono == a.id) primeiroPlano(idNotificacao(a), n);
+            else nm.notify(idNotificacao(a), n);
+        }
     }
 
     /** PendingIntent para uma ação deste serviço (um por automação e tipo). */
@@ -857,24 +948,36 @@ public class CicloService extends Service {
     }
 
     private void cancelarNotificacao(Automacao a) {
-        getSystemService(NotificationManager.class).cancel(NOTIF_BASE + a.id);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        prefs.edit().remove(a.k() + "publicado").apply();
+        if (dono == a.id) {
+            // Era a notificação fixa: passa para outro sinal na barra, ou para a de estado.
+            dono = 0;
+            for (Automacao b : Automacao.carregar(prefs)) {
+                if (b.id != a.id && b.ativo && !prefs.getString(b.k() + "publicado", "").isEmpty()) {
+                    primeiroPlano(idNotificacao(b), notificacaoSinal(b));
+                    dono = b.id;
+                    break;
+                }
+            }
+            if (dono == 0) {
+                prefs.edit().remove("resumo_estado").apply();
+                primeiroPlano(RESUMO_ID, resumo());
+            }
+        }
+        nm.cancel(NOTIF_BASE + a.id * 2);
+        nm.cancel(NOTIF_BASE + a.id * 2 + 1);
     }
 
     // ---------------- Notificação principal (resumo do grupo) ----------------
 
-    /**
-     * Notificação de estado, separada das de sinal (fora de grupo): assim o texto e o botão aparecem sempre.
-     * Em grupo, o Android esconde o resumo e só mostra as notificações de sinal.
-     */
+    /** Notificação de estado: só aparece enquanto não há nenhum sinal na barra (ao ligar, ao reiniciar). */
     private Notification resumo() {
         PendingIntent abrir = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         long pausa = prefs.getLong("pausa_ate", 0);
         boolean pausado = pausa > System.currentTimeMillis();
-        Intent acao = new Intent(this, CicloService.class).setAction(pausado ? ACTION_RETOMAR : ACTION_PAUSAR)
-                .putExtra(EXTRA_DA_NOTIFICACAO, true);
-        PendingIntent pAcao = PendingIntent.getForegroundService(this, 10, acao,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent pAcao = acaoPausa(pausado);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(pausado ? "Pulso · pausado" : "Pulso")
@@ -891,6 +994,13 @@ public class CicloService extends Service {
     }
 
     private void atualizarResumo() {
+        atualizarBotoes();
+        if (dono != 0) {
+            // A notificação fixa é a de sinal (ela já mostra a pausa). Se sumiu da barra, põe de volta no lugar.
+            Automacao d = Automacao.porId(Automacao.carregar(prefs), dono);
+            if (d != null && !naBarra(this, idNotificacao(d))) primeiroPlano(idNotificacao(d), notificacaoSinal(d));
+            return;
+        }
         long pausa = prefs.getLong("pausa_ate", 0);
         long inicio = prefs.getLong("inicio_ate", 0);
         String estado = pausa > System.currentTimeMillis() ? "p" + pausa : inicio > 0 ? "i" + inicio : "ok";
@@ -901,9 +1011,13 @@ public class CicloService extends Service {
 
     /** A notificação de estado do Pulso está na barra agora? */
     static boolean resumoNaBarra(Context c) {
+        return naBarra(c, RESUMO_ID);
+    }
+
+    static boolean naBarra(Context c, int id) {
         try {
             for (StatusBarNotification s : c.getSystemService(NotificationManager.class).getActiveNotifications()) {
-                if (s.getId() == RESUMO_ID) return true;
+                if (s.getId() == id) return true;
             }
         } catch (RuntimeException ignored) {
         }
@@ -1108,7 +1222,7 @@ public class CicloService extends Service {
             if (religar && sinalOff(a)) algumOff = true;
             encerrar(a, religar);
         }
-        prefs.edit().remove("resumo_estado").apply();
+        prefs.edit().remove("resumo_estado").remove("botao_pausado").apply();
         if (algumOff) h.postDelayed(this::sair, 6000);
         else sair();
     }
@@ -1116,6 +1230,7 @@ public class CicloService extends Service {
     private void sair() {
         if (prefs.getBoolean("enabled", false)) return; // religado nesse meio tempo
         emPrimeiroPlano = false;
+        dono = 0;
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }

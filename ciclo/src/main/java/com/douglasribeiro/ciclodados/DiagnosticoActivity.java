@@ -120,8 +120,8 @@ public class DiagnosticoActivity extends Activity {
                 }
             } catch (RuntimeException ignored) {
             }
-            if (!resumo && !recolocou) {
-                // A de estado sumiu (arrastada ou limpa): pede ao serviço para pôr de volta e confere de novo.
+            if (!resumo && sinais == 0 && !recolocou) {
+                // Nenhuma na barra (arrastada ou limpa): pede ao serviço para pôr de volta e confere de novo.
                 recolocou = true;
                 recolocar();
             }
