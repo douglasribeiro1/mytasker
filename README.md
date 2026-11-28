@@ -37,7 +37,7 @@ As palavras podem ser trocadas, desde que uma não esteja dentro da outra ("Desl
 
   Se dois horários se sobrepõem, vale o de cima.
 - Acender a tela, estar no Wi-Fi ou carregando volta ao normal. As três opções são configuráveis.
-- **Pausar 1 hora:** pelo app, pela notificação ou pelo botão do painel rápido.
+- **Pausar 1 hora:** pelo app, pela notificação "Pulso" ou pelo botão do painel rápido. Na notificação, o botão vira "Retomar" e o texto mostra até que horas fica pausado.
 - **Conferência:** 1 min depois de voltar ao normal, confere se os dados voltaram. Se não voltaram, reenvia o sinal e, se ainda falhar, avisa.
 - **Respeita você:** se você mesmo desligou os dados, o Pulso não religa.
 - **Retoma sozinho** depois de reiniciar o celular ou atualizar o app.
@@ -45,6 +45,14 @@ As palavras podem ser trocadas, desde que uma não esteja dentro da outra ("Desl
 - **Histórico** de tudo o que fez, em Avançado.
 
 O código fica na pasta `ciclo/`. O pacote continua `com.douglasribeiro.ciclodados` para instalar por cima das versões anteriores.
+
+## Atualização automática
+
+O Pulso confere os Releases do GitHub a cada 12 horas. Quando sai uma versão nova, ele baixa o APK em segundo plano, confere se é mesmo o Pulso e se é mais novo, e mostra a notificação "Nova versão do Pulso". Um toque abre o instalador do Android.
+
+- Na primeira vez, o Android pede para permitir que o Pulso instale apps. É só uma vez.
+- Depois que o próprio Pulso instalou uma versão (Android 12 ou mais novo), o Android pode deixar as próximas instalarem sem perguntar. Nesse caso o Pulso instala sozinho, com a tela apagada.
+- A versão 1.0.20 e as anteriores não sabem baixar sozinhas: instale esta pelo link uma última vez.
 
 ## Atualizações sem reinstalar
 
@@ -64,7 +72,7 @@ O workflow `.github/workflows/build.yml` compila a cada push na `main` e também
 
 ## Segurança e privacidade
 
-- Não pede acesso à internet.
+- Só acessa a internet para procurar e baixar atualizações nos Releases do GitHub.
 - Só lê o estado da rede e dos dados móveis.
 - Usa alarmes, notificação e mantém o processador acordado por alguns segundos em cada troca.
 - Não lê suas notificações nem a tela.

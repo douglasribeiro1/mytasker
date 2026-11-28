@@ -18,6 +18,10 @@ public class BootReceiver extends BroadcastReceiver {
         boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(a);
         if (!boot && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) return;
         SharedPreferences p = Registro.prefs(context);
+        if (!boot) {
+            Atualizacao.limparVelhos(context);
+            Registro.add(context, "Versão " + Atualizacao.nomeAtual(context) + " instalada.");
+        }
         if (!p.getBoolean("enabled", false)) return;
         long espera = boot ? CicloService.ESPERA_BOOT_MS : CicloService.ESPERA_ATUALIZACAO_MS;
         long ate = System.currentTimeMillis() + espera;

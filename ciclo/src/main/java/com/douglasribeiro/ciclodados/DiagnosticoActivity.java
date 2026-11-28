@@ -33,7 +33,7 @@ public class DiagnosticoActivity extends Activity {
     private LinearLayout checagens, estado, testes;
     private TextView versao;
     private final Handler h = new Handler(Looper.getMainLooper());
-    private boolean testando;
+    private boolean testando, recolocou;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,22 +43,31 @@ public class DiagnosticoActivity extends Activity {
         LinearLayout root = ui.raiz();
         ui.titulo(root, "Diagnóstico");
 
-        ui.rotulo(root, "O que o Pulso precisa");
+        ui.rotulo(root, "O que o Pulso precisa", "Na Samsung, confira também: Configurações → Bateria → "
+                + "Limites de uso em segundo plano. O Pulso não pode estar em \"Apps em suspensão\" "
+                + "nem em \"Apps em suspensão profunda\".");
         checagens = ui.cartao(root);
 
-        ui.rotulo(root, "Celular agora");
+        ui.rotulo(root, "Celular agora", "Ligue o roteador ou faça uma chamada e toque em "
+                + "\"Atualizar diagnóstico\" para ver se o Pulso percebe.");
         estado = ui.cartao(root);
 
-        ui.rotulo(root, "Testar as rotinas de dados");
+        ui.rotulo(root, "Testar as rotinas de dados", "Manda a palavra de economia, confere se os dados "
+                + "desligaram, depois manda a de normal e confere se religaram. A internet cai por uns "
+                + "20 segundos. Para automações que não controlam os dados móveis, use os botões de teste "
+                + "dentro da automação.");
         testes = ui.cartao(root);
 
-        ui.rotulo(root, "Versão");
+        ui.rotulo(root, "Versão", "O Pulso procura versões novas sozinho a cada 12 horas, baixa em "
+                + "segundo plano e avisa por notificação. Um toque instala por cima, sem perder as "
+                + "configurações.");
         LinearLayout v = ui.cartao(root);
         versao = ui.texto("", 15, ui.texto);
         v.addView(versao);
-        v.addView(ui.botao("Procurar atualização", this::procurar, false));
-        v.addView(ui.texto("Link para compartilhar o Pulso:\n" + Atualizacao.PAGINA, 13, ui.suave));
-        v.addView(ui.botao("Copiar link", () -> ui.copiar(Atualizacao.PAGINA), false));
+        LinearLayout bv = new LinearLayout(this);
+        bv.addView(ui.botao("Procurar atualização", this::procurar, false));
+        bv.addView(ui.botao("Copiar link", () -> ui.copiar(Atualizacao.PAGINA), false));
+        v.addView(bv);
 
         root.addView(ui.botaoLargo("Atualizar diagnóstico", this::preencher, true));
         ui.mostrar(root);
@@ -86,13 +95,27 @@ public class DiagnosticoActivity extends Activity {
 
         item(ligado, "Pulso ligado", ligado ? null : "Ligue na tela inicial.", null, null);
 
+        // Conta a de estado e as de sinal: qualquer uma na barra quer dizer que o Pulso está publicando.
         boolean resumo = false;
+        int sinais = 0;
         if (ligado) {
-            for (StatusBarNotification s : nm.getActiveNotifications()) if (s.getId() == 1) resumo = true;
+            try {
+                for (StatusBarNotification s : nm.getActiveNotifications()) {
+                    if (s.getId() == CicloService.RESUMO_ID) resumo = true;
+                    else if (s.getId() >= CicloService.NOTIF_BASE && s.getId() < CicloService.NOTIF_BASE + 1000) sinais++;
+                }
+            } catch (RuntimeException ignored) {
+            }
+            if (!resumo && !recolocou) {
+                // A de estado sumiu (arrastada ou limpa): pede ao serviço para pôr de volta e confere de novo.
+                recolocou = true;
+                recolocar();
+            }
         }
-        item(!ligado || resumo, "Notificação do Pulso na barra",
-                !ligado ? "Aparece quando o Pulso está ligado." : resumo ? null
-                        : "Não está aparecendo. Desligue e ligue o Pulso.", null, null);
+        boolean naBarra = resumo || sinais > 0;
+        item(!ligado || naBarra, "Notificação do Pulso na barra",
+                !ligado ? "Aparece quando o Pulso está ligado." : naBarra ? null
+                        : "Não está aparecendo.", "Corrigir", this::recolocar);
 
         boolean notif = nm.areNotificationsEnabled();
         NotificationChannel ch = nm.getNotificationChannel("sinal");
@@ -125,10 +148,6 @@ public class DiagnosticoActivity extends Activity {
         String conflito = Automacao.conflito(todas);
         item(conflito == null, "Palavras sem conflito", conflito, null, null);
 
-        TextView dica = ui.texto("Na Samsung, confira também: Configurações → Bateria → Limites de uso em segundo plano. "
-                + "O Pulso não pode estar em \"Apps em suspensão\" nem em \"Apps em suspensão profunda\".", 12, ui.suave);
-        dica.setPadding(0, ui.dp(10), 0, 0);
-        checagens.addView(dica);
 
         estado.removeAllViews();
         linha(estado, "Tela", Aparelho.telaLigada(this)
@@ -140,14 +159,8 @@ public class DiagnosticoActivity extends Activity {
         linha(estado, "Em chamada", Aparelho.emChamada(this) ? "sim" : "não");
         long pausa = prefs.getLong("pausa_ate", 0);
         if (pausa > System.currentTimeMillis()) linha(estado, "Pausa", "até " + CicloService.hora(pausa));
-        TextView obs = ui.texto("Ligue o roteador ou faça uma chamada e toque em \"Atualizar diagnóstico\" "
-                + "para ver se o Pulso percebe.", 12, ui.suave);
-        obs.setPadding(0, ui.dp(8), 0, 0);
-        estado.addView(obs);
 
         testes.removeAllViews();
-        testes.addView(ui.texto("Manda a palavra de economia, confere se os dados desligaram, depois manda a "
-                + "de normal e confere se religaram. A internet cai por uns 20 segundos.", 13, ui.suave));
         boolean algum = false;
         for (Automacao a : todas) {
             if (!a.ativo || !a.dados) continue;
@@ -155,13 +168,12 @@ public class DiagnosticoActivity extends Activity {
             testes.addView(ui.botao("Testar \"" + a.nome + "\"", () -> testar(a), false));
         }
         if (!algum) {
-            testes.addView(ui.texto("\nNenhuma automação ativa com \"controla os dados móveis\". "
-                    + "Para as outras, use os botões de teste dentro da automação.", 13, ui.suave));
+            testes.addView(ui.texto("Nenhuma automação ativa controla os dados móveis.", 13, ui.suave));
         }
 
         String nova = Atualizacao.disponivel(this);
         versao.setText("Instalada: " + Atualizacao.nomeAtual(this)
-                + (nova != null ? "\nDisponível: " + nova : ""));
+                + (nova != null ? "\nDisponível: " + nova + (Atualizacao.pronta(this) != null ? " (baixada)" : "") : ""));
     }
 
     private void item(boolean bom, String titulo, String detalhe, String acao, Runnable r) {
@@ -251,9 +263,19 @@ public class DiagnosticoActivity extends Activity {
             }
             String nova = Atualizacao.disponivel(this);
             if (nova == null) ui.toast("Você já está na versão mais recente.");
-            else abrir(new Intent(Intent.ACTION_VIEW, Uri.parse(Atualizacao.link(this))));
+            else startActivity(new Intent(this, InstalarActivity.class));
             preencher();
         });
+    }
+
+    /** Pede ao serviço para recolocar a notificação de estado e confere de novo. */
+    private void recolocar() {
+        if (!prefs.getBoolean("enabled", false)) return;
+        try {
+            startForegroundService(new Intent(this, CicloService.class).setAction(CicloService.ACTION_REAVALIAR));
+        } catch (RuntimeException ignored) {
+        }
+        h.postDelayed(this::preencher, 1500);
     }
 
     private void pedirBateria() {

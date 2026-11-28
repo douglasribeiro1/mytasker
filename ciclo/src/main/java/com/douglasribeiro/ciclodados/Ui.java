@@ -148,6 +148,32 @@ final class Ui {
         pai.addView(t);
     }
 
+    /** Rótulo de seção com um ⓘ discreto ao lado; o toque abre a explicação. */
+    void rotulo(LinearLayout pai, String s, String ajuda) {
+        LinearLayout linha = new LinearLayout(a);
+        linha.setGravity(Gravity.CENTER_VERTICAL);
+        linha.setPadding(dp(6), dp(14), 0, dp(8));
+        TextView t = texto(s, 14, suave);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        linha.addView(t);
+        linha.addView(info(s, ajuda));
+        pai.addView(linha);
+    }
+
+    /** "ⓘ" que abre uma janelinha com a explicação. */
+    TextView info(String titulo, String ajuda) {
+        TextView i = texto("ⓘ", 16, suave);
+        i.setPadding(dp(10), dp(2), dp(10), dp(2));
+        i.setContentDescription("Explicação: " + titulo);
+        i.setOnClickListener(v -> explicar(titulo, ajuda));
+        return i;
+    }
+
+    void explicar(String titulo, String ajuda) {
+        new android.app.AlertDialog.Builder(a).setTitle(titulo).setMessage(ajuda)
+                .setPositiveButton("Entendi", null).show();
+    }
+
     LinearLayout secao(LinearLayout pai, String titulo) {
         LinearLayout c = cartao(pai);
         TextView t = texto("▸  " + titulo, 17, texto);

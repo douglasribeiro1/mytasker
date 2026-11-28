@@ -23,6 +23,8 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.service.notification.StatusBarNotification;
+import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -74,8 +76,10 @@ public class CicloService extends Service {
 
     private static final String CHANNEL = "sinal";
     private static final String CHANNEL_ALERTA = "alertas";
-    private static final String GRUPO = "pulso";
-    private static final int RESUMO_ID = 1, ALERTA_BASE = 5000, NOTIF_BASE = 1000, PERGUNTA_BASE = 7000;
+    static final int RESUMO_ID = 1, NOTIF_BASE = 1000;
+    private static final int ALERTA_BASE = 5000, PERGUNTA_BASE = 7000;
+    /** Toque no botão da notificação: confirma com um aviso rápido na tela. */
+    static final String EXTRA_DA_NOTIFICACAO = "da_notificacao";
     private static final int PAUSA_MIN = 60;
 
     private static final int IDLE = 0, ESPERA = 1, OFF = 3, ON = 5, FIXA = 6;
@@ -162,6 +166,7 @@ public class CicloService extends Service {
             action = prefs.getLong("pausa_ate", 0) > System.currentTimeMillis() ? ACTION_RETOMAR : ACTION_PAUSAR;
         }
         registrar();
+        Atualizacao.automatico(this);
         List<Automacao> todas = Automacao.carregar(prefs);
         Automacao a = Automacao.porId(todas, id);
         long inicioAte = prefs.getLong("inicio_ate", 0);
@@ -192,10 +197,17 @@ public class CicloService extends Service {
             prefs.edit().putLong("pausa_ate", System.currentTimeMillis() + PAUSA_MIN * 60_000L).apply();
             Registro.add(this, "Pausado por " + PAUSA_MIN + " min.");
             reavaliarTodas();
+            if (intent.getBooleanExtra(EXTRA_DA_NOTIFICACAO, false)) {
+                Toast.makeText(this, "Pulso pausado até " + hora(prefs.getLong("pausa_ate", 0)),
+                        Toast.LENGTH_SHORT).show();
+            }
         } else if (ACTION_RETOMAR.equals(action)) {
             prefs.edit().remove("pausa_ate").apply();
             Registro.add(this, "Pausa encerrada.");
             reavaliarTodas();
+            if (intent.getBooleanExtra(EXTRA_DA_NOTIFICACAO, false)) {
+                Toast.makeText(this, "Pulso retomado", Toast.LENGTH_SHORT).show();
+            }
         } else if (ACTION_TESTE_OFF.equals(action) && a != null) {
             Registro.add(this, a.nome + ": teste \"" + a.off + "\".");
             enviarDesligar(a, "teste");
@@ -624,12 +636,9 @@ public class CicloService extends Service {
                 .setContentText(texto)
                 .setContentIntent(abrir)
                 .setDeleteIntent(servico(ACTION_REPOR, a.id, 4))
-                .setGroup(GRUPO)
                 .setOngoing(true)
                 .setShowWhen(true)
                 .setWhen(System.currentTimeMillis())
-                .addAction(new Notification.Action.Builder(null, "Pausar / retomar",
-                        servico(ACTION_ALTERNAR, 0, 5)).build())
                 .build();
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.cancel(NOTIF_BASE + a.id);
@@ -663,23 +672,26 @@ public class CicloService extends Service {
 
     // ---------------- Notificação principal (resumo do grupo) ----------------
 
+    /**
+     * Notificação de estado, separada das de sinal (fora de grupo): assim o texto e o botão aparecem sempre.
+     * Em grupo, o Android esconde o resumo e só mostra as notificações de sinal.
+     */
     private Notification resumo() {
         PendingIntent abrir = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         long pausa = prefs.getLong("pausa_ate", 0);
         boolean pausado = pausa > System.currentTimeMillis();
-        Intent acao = new Intent(this, CicloService.class).setAction(pausado ? ACTION_RETOMAR : ACTION_PAUSAR);
+        Intent acao = new Intent(this, CicloService.class).setAction(pausado ? ACTION_RETOMAR : ACTION_PAUSAR)
+                .putExtra(EXTRA_DA_NOTIFICACAO, true);
         PendingIntent pAcao = PendingIntent.getForegroundService(this, 10, acao,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle("Pulso")
+                .setContentTitle(pausado ? "Pulso · pausado" : "Pulso")
                 .setContentText(pausado ? "Pausado até " + hora(pausa)
                         : prefs.getLong("inicio_ate", 0) > 0 ? "Iniciando · sinais às " + hora(prefs.getLong("inicio_ate", 0))
                         : "Em funcionamento")
                 .setContentIntent(abrir)
-                .setGroup(GRUPO)
-                .setGroupSummary(true)
                 .setDeleteIntent(servico(ACTION_REPOR, 0, 4))
                 .setOngoing(true)
                 .setShowWhen(false)
@@ -692,9 +704,20 @@ public class CicloService extends Service {
         long pausa = prefs.getLong("pausa_ate", 0);
         long inicio = prefs.getLong("inicio_ate", 0);
         String estado = pausa > System.currentTimeMillis() ? "p" + pausa : inicio > 0 ? "i" + inicio : "ok";
-        if (estado.equals(prefs.getString("resumo_estado", ""))) return;
+        if (estado.equals(prefs.getString("resumo_estado", "")) && resumoNaBarra(this)) return;
         prefs.edit().putString("resumo_estado", estado).apply();
         getSystemService(NotificationManager.class).notify(RESUMO_ID, resumo());
+    }
+
+    /** A notificação de estado do Pulso está na barra agora? */
+    static boolean resumoNaBarra(Context c) {
+        try {
+            for (StatusBarNotification s : c.getSystemService(NotificationManager.class).getActiveNotifications()) {
+                if (s.getId() == RESUMO_ID) return true;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return false;
     }
 
     static final String ALERTA_TITULO = "A rotina não obedeceu";

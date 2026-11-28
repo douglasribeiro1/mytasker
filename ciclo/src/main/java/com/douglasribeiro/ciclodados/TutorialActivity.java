@@ -121,14 +121,15 @@ public class TutorialActivity extends Activity {
                 + "Pausa, carregando e Wi-Fi valem acima dos horários.", null, null);
 
         passo(root, "7. Atalhos",
-                "• \"Pausar tudo por 1 hora\": na tela do app e no botão \"Pausar / retomar\" das notificações "
-                + "(puxe a notificação para baixo para ver). Volta sozinho.\n"
+                "• \"Pausar tudo por 1 hora\": na tela do app e na notificação \"Pulso\" (botão \"Pausar 1 h\"; "
+                + "pausado, ele vira \"Retomar\" e o texto mostra até que horas). Volta sozinho.\n"
                 + "• Se você apagar a notificação, o Pulso coloca de volta. Ela só some quando você desliga o Pulso.\n"
                 + "• Painel rápido: puxe o painel → lápis (editar) → arraste o botão \"Pulso\". "
                 + "Toque para pausar ou retomar.\n"
                 + "• O Pulso volta sozinho depois de reiniciar o celular: espera 3 min (as rotinas da Samsung "
                 + "carregarem), reenvia o sinal certo e confere.\n"
-                + "• Histórico → \"Copiar\" copia o registro inteiro para colar numa mensagem.", null, null);
+                + "• Histórico → \"Copiar\" copia o registro inteiro para colar numa mensagem.\n"
+                + "• Atualizações: o Pulso procura sozinho, baixa e avisa. Um toque na notificação instala.", null, null);
 
         passo(root, "Se algo não funcionar",
                 "• Nada acontece: confira se as notificações do Pulso aparecem e se as rotinas estão ativas.\n"

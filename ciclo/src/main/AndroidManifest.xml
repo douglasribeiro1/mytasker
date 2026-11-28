@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Voltar sozinho depois de reiniciar o celular. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Instalar as atualizações que o próprio Pulso baixa do GitHub (o Android pede confirmação). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Para o botão "Abrir Modos e Rotinas" do tutorial. -->
     <queries>
@@ -49,6 +51,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".InstalarActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <activity
             android:name=".TutorialActivity"
             android:exported="false"
             android:label="Como funciona" />
@@ -81,6 +88,9 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".AtualizacaoReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

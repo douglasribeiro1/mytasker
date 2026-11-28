@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
         super.onResume();
         prefs.registerOnSharedPreferenceChangeListener(mudou);
         atualizar();
-        Atualizacao.verificar(this, false, null);
+        Atualizacao.automatico(this);
     }
 
     @Override
@@ -128,7 +128,6 @@ public class MainActivity extends Activity {
         TextView titulo = ui.texto("Pulso", 30, ui.texto);
         titulo.setTypeface(Typeface.DEFAULT_BOLD);
         textos.addView(titulo);
-        textos.addView(ui.texto("Sinais que disparam suas rotinas da Samsung", 13, ui.suave));
         linha.addView(textos);
         TextView diag = ui.texto("⚙", 26, ui.suave);
         diag.setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4));
@@ -189,9 +188,14 @@ public class MainActivity extends Activity {
 
     private void montarHistorico(LinearLayout pg) {
         LinearLayout s = ui.cartao(pg);
-        TextView ts = ui.texto("Tempo em economia (dados móveis)", 17, ui.texto);
+        LinearLayout tl = new LinearLayout(this);
+        tl.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ts = ui.texto("Tempo em economia", 17, ui.texto);
         ts.setTypeface(Typeface.DEFAULT_BOLD);
-        s.addView(ts);
+        tl.addView(ts);
+        tl.addView(ui.info("Tempo em economia", "Conta o tempo com os dados móveis desligados pelo Pulso, "
+                + "hoje e nos últimos 7 dias. Aparece só para as automações que controlam os dados móveis."));
+        s.addView(tl);
         semana = new LinearLayout(this);
         semana.setOrientation(LinearLayout.VERTICAL);
         s.addView(semana);
@@ -295,12 +299,15 @@ public class MainActivity extends Activity {
         String nova = Atualizacao.disponivel(this);
         if (nova != null) {
             LinearLayout c = ui.cartao(atualizacao);
-            TextView t = ui.texto("Nova versão disponível: " + nova, 16, ui.destaque);
+            LinearLayout l = new LinearLayout(this);
+            l.setGravity(Gravity.CENTER_VERTICAL);
+            TextView t = ui.texto("Versão " + nova + " disponível", 16, ui.destaque);
             t.setTypeface(Typeface.DEFAULT_BOLD);
-            c.addView(t);
-            c.addView(ui.texto("Baixe e instale por cima. As configurações continuam.", 13, ui.suave));
-            c.addView(ui.botao("Baixar", () -> abrir(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse(Atualizacao.link(this)))), true));
+            t.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            l.addView(t);
+            l.addView(ui.botao(Atualizacao.pronta(this) != null ? "Instalar" : "Baixar",
+                    () -> startActivity(new Intent(this, InstalarActivity.class)), true));
+            c.addView(l);
         }
 
         avisos.removeAllViews();
@@ -328,8 +335,7 @@ public class MainActivity extends Activity {
             semana.addView(ui.texto(String.join("\n", Estatistica.semana(prefs, a.k(), agora)), 14, ui.texto));
         }
         if (!algum) {
-            semana.addView(ui.texto("Aparece aqui para as automações com \"controla os dados móveis\" marcado.",
-                    13, ui.suave));
+            semana.addView(ui.texto("Nenhuma automação controla os dados móveis.", 13, ui.suave));
         }
         String log = Registro.texto(this);
         logView.setText(log.isEmpty() ? "(vazio)" : log);

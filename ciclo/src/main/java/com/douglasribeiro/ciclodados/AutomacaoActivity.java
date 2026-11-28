@@ -68,51 +68,58 @@ public class AutomacaoActivity extends Activity {
         ui.titulo(root, nova ? "Nova automação" : a.nome);
 
         LinearLayout c = ui.cartao(root);
-        nome = ui.campo(c, "Nome (só para você; não aparece na notificação)", a.nome);
+        nome = ui.campo(c, "Nome", a.nome);
         nome.setHint("Ex.: Wi-Fi");
         ativo = ui.caixa(c, "Automação ativa", a.ativo);
 
-        ui.rotulo(root, "Palavras da notificação");
+        ui.rotulo(root, "Palavras da notificação", "Cada palavra vira o título da notificação desta "
+                + "automação. Copie e cole cada uma na condição \"Notificação recebida\" da rotina "
+                + "correspondente em Modos e Rotinas.\n\n"
+                + "Pode juntar palavras para disparar várias rotinas de uma vez (ex.: economia \"Dados OFF "
+                + "Wifi OFF\", normal \"Dados ON Wifi ON\").\n\n"
+                + "O texto de economia não pode conter uma palavra de normal, nem o contrário (ex.: "
+                + "\"Desligar Wi-Fi\" contém \"ligar Wi-Fi\"). Automações desativadas não contam.\n\n"
+                + "O nome da automação é só para você: não aparece na notificação.");
         LinearLayout p = ui.cartao(root);
-        p.addView(ui.texto("Cada palavra vira o título da notificação desta automação. Copie e cole cada uma "
-                + "na condição \"Notificação recebida\" da rotina correspondente.", 13, ui.suave));
         palavraOff = ui.campoCopiavel(p, "Economia (a rotina desliga)", a.off);
         palavraOff.setHint("Ex.: Desligar Wi-Fi");
         palavraOn = ui.campoCopiavel(p, "Normal (a rotina religa)", a.on);
         palavraOn.setHint("Ex.: Religar Wi-Fi");
-        p.addView(ui.texto("Pode juntar palavras para disparar várias rotinas de uma vez "
-                + "(ex.: economia \"Dados OFF Wifi OFF\", normal \"Dados ON Wifi ON\"). "
-                + "Só não pode o texto de economia conter uma palavra de normal, ou o contrário "
-                + "(ex.: \"Desligar Wi-Fi\" contém \"ligar Wi-Fi\"). Automações desativadas não contam.", 12, ui.suave));
 
-        ui.rotulo(root, "Ciclo padrão (fora dos horários)");
+        ui.rotulo(root, "Ciclo padrão", "Vale fora dos horários da lista. A tela apaga, o Pulso espera, "
+                + "manda a economia, depois o normal, e repete.\n\nEspera 0 = a economia começa assim que a "
+                + "tela apaga.");
         LinearLayout t = ui.cartao(root);
-        espera = ui.numero(t, "Espera depois de apagar a tela (min, 0 = na hora)", a.espera);
+        espera = ui.numero(t, "Espera após apagar a tela (min)", a.espera);
         off = ui.numero(t, "Economia (min)", a.offMin);
         on = ui.numero(t, "Normal (min)", a.onMin);
 
-        ui.rotulo(root, "Condições");
+        ui.rotulo(root, "Condições", "Sair da economia:\n"
+                + "• Ao acender a tela: qualquer toque na tela volta ao normal.\n"
+                + "• Ao desbloquear: olhar as horas não interrompe.\n"
+                + "• Nunca: o ciclo segue mesmo com o celular em uso.\n\n"
+                + "\"Controla os dados móveis\": o app confere cada sinal (reenvia e avisa com som se a rotina "
+                + "falhar), pergunta se você quer parar quando os dados são desligados por fora e mostra o "
+                + "tempo em economia.\n\n"
+                + "Se a rotina desliga o Wi-Fi, não marque \"Sem economia no Wi-Fi\".");
         LinearLayout cond = ui.cartao(root);
-        cond.addView(ui.texto("Sair da economia quando usar o celular:", 13, ui.suave));
+        cond.addView(ui.texto("Sair da economia", 13, ui.suave));
         sair = new RadioGroup(this);
         sairTela = radio(sair, "Ao acender a tela");
-        sairDesbloqueio = radio(sair, "Só ao desbloquear (olhar as horas não interrompe)");
-        sairNunca = radio(sair, "Nunca (o ciclo segue mesmo em uso)");
+        sairDesbloqueio = radio(sair, "Ao desbloquear");
+        sairNunca = radio(sair, "Nunca");
         sair.check(Automacao.SAIR_DESBLOQUEIO.equals(a.sair) ? sairDesbloqueio.getId()
                 : Automacao.SAIR_NUNCA.equals(a.sair) ? sairNunca.getId() : sairTela.getId());
         cond.addView(sair);
-        wifi = ui.caixa(cond, "Sem economia quando conectado ao Wi-Fi", a.wifi);
-        carregando = ui.caixa(cond, "Sem economia quando carregando", a.carregando);
-        chamada = ui.caixa(cond, "Sem economia durante chamadas (ligação, WhatsApp e outros)", a.chamada);
-        roteador = ui.caixa(cond, "Sem economia com o roteador Wi-Fi ligado", a.roteador);
-        dados = ui.caixa(cond, "Esta automação controla os dados móveis", a.dados);
-        cond.addView(ui.texto("Com a última marcada, o app confere cada sinal (reenvia e avisa com som se a rotina falhar), "
-                + "pergunta se você quer parar quando os dados são desligados por fora e mostra o tempo em economia. "
-                + "Se a rotina desliga o Wi-Fi, não marque \"Sem economia quando conectado ao Wi-Fi\".", 12, ui.suave));
+        wifi = ui.caixa(cond, "Sem economia no Wi-Fi", a.wifi);
+        carregando = ui.caixa(cond, "Sem economia carregando", a.carregando);
+        chamada = ui.caixa(cond, "Sem economia em chamadas", a.chamada);
+        roteador = ui.caixa(cond, "Sem economia com o roteador ligado", a.roteador);
+        dados = ui.caixa(cond, "Controla os dados móveis", a.dados);
 
-        ui.rotulo(root, "Horários");
+        ui.rotulo(root, "Horários", "Fora dos horários vale o ciclo padrão. Se dois se sobrepõem, vale o "
+                + "primeiro da lista (use ↑ para reordenar).\n\nChamadas cobrem ligação, WhatsApp e outros apps.");
         LinearLayout h = ui.cartao(root);
-        h.addView(ui.texto("O primeiro da lista que estiver valendo é o que manda.", 12, ui.suave));
         lista = new LinearLayout(this);
         lista.setOrientation(LinearLayout.VERTICAL);
         h.addView(lista);
@@ -122,7 +129,8 @@ public class AutomacaoActivity extends Activity {
         root.addView(ui.botao("Salvar", this::salvar, true));
 
         if (!nova) {
-            ui.rotulo(root, "Testar (salve antes; o Pulso precisa estar ligado)");
+            ui.rotulo(root, "Testar", "Manda a palavra agora, para ver se a rotina reage. Salve antes; "
+                    + "o Pulso precisa estar ligado.");
             LinearLayout teste = new LinearLayout(this);
             teste.addView(ui.botao("Enviar economia", () -> testar(CicloService.ACTION_TESTE_OFF), false));
             teste.addView(ui.botao("Enviar normal", () -> testar(CicloService.ACTION_TESTE_ON), false));
@@ -232,7 +240,7 @@ public class AutomacaoActivity extends Activity {
     private void desenharPeriodos() {
         lista.removeAllViews();
         if (periodos.isEmpty()) {
-            TextView t = ui.texto("Nenhum horário. Fora deles vale o ciclo padrão.", 14, ui.suave);
+            TextView t = ui.texto("Nenhum horário.", 14, ui.suave);
             t.setPadding(0, ui.dp(8), 0, ui.dp(8));
             lista.addView(t);
             return;
@@ -303,7 +311,7 @@ public class AutomacaoActivity extends Activity {
         horas.addView(bIni);
         horas.addView(bFim);
         f.addView(horas);
-        f.addView(ui.texto("Início igual ao fim = o dia todo. Pode atravessar a meia-noite.", 12, ui.suave));
+        f.addView(ui.texto("Início igual ao fim: o dia todo.", 12, ui.suave));
 
         f.addView(ui.texto("\nO que fazer nesse horário", 13, ui.suave));
         RadioGroup modo = new RadioGroup(this);

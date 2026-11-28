@@ -19,7 +19,8 @@ final class Automacao {
     /** Textos fixos que o app escreve nas notificações. Nenhuma palavra pode estar contida neles. */
     static final String TEXTOS_FIXOS = "pulso · até 00:00 · teste · reenviado · em funcionamento · "
             + "pausado até · pausar 1 h · retomar · pausar / retomar · iniciando · sinais às · após reiniciar · "
-            + "tentar de novo · continuar · parar o pulso · "
+            + "tentar de novo · continuar · parar o pulso · pulso · pausado · "
+            + Atualizacao.TITULO + " · " + Atualizacao.TEXTO + " · "
             + CicloService.ALERTA_TITULO + " · " + CicloService.ALERTA_OFF + " · " + CicloService.ALERTA_ON + " · "
             + CicloService.PERGUNTA_TITULO + " · " + CicloService.PERGUNTA_TEXTO;
 
