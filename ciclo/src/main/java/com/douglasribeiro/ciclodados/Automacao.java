@@ -36,6 +36,17 @@ final class Automacao {
     boolean wifi = true, carregando = true;
     /** Sem economia durante chamadas (ligação comum ou de app) e com o roteador Wi-Fi ligado. */
     boolean chamada = true, roteador = true;
+    /** Sem economia tocando música/podcast ou com um envio/download grande em andamento. */
+    boolean audio = true, transferencia = true;
+    /** Sem economia conectado a estes aparelhos Bluetooth (endereços separados por vírgula). */
+    boolean bluetooth = false;
+    String btEnderecos = "", btNomes = "";
+    /** Bateria baixa (e fora da tomada): troca o ciclo por um mais longo. */
+    boolean bateria = false;
+    int bateriaPct = 20, bateriaOff = 30, bateriaOn = 1;
+    /** Volta ao normal alguns minutos antes do despertador. */
+    boolean despertador = false;
+    int despertadorMin = 5;
     List<Periodo> periodos = new ArrayList<>();
 
     /** Prefixo das chaves de estado desta automação. */
@@ -50,6 +61,10 @@ final class Automacao {
                 .put("ativo", ativo).put("dados", dados).put("espera", espera).put("offMin", offMin)
                 .put("onMin", onMin).put("sair", sair).put("wifi", wifi).put("carregando", carregando)
                 .put("chamada", chamada).put("roteador", roteador)
+                .put("audio", audio).put("transferencia", transferencia)
+                .put("bluetooth", bluetooth).put("btEnderecos", btEnderecos).put("btNomes", btNomes)
+                .put("bateria", bateria).put("bateriaPct", bateriaPct).put("bateriaOff", bateriaOff)
+                .put("bateriaOn", bateriaOn).put("despertador", despertador).put("despertadorMin", despertadorMin)
                 .put("periodos", Periodo.paraArray(periodos));
     }
 
@@ -70,6 +85,17 @@ final class Automacao {
         a.carregando = o.optBoolean("carregando", true);
         a.chamada = o.optBoolean("chamada", true);
         a.roteador = o.optBoolean("roteador", true);
+        a.audio = o.optBoolean("audio", true);
+        a.transferencia = o.optBoolean("transferencia", true);
+        a.bluetooth = o.optBoolean("bluetooth", false);
+        a.btEnderecos = o.optString("btEnderecos", "");
+        a.btNomes = o.optString("btNomes", "");
+        a.bateria = o.optBoolean("bateria", false);
+        a.bateriaPct = o.optInt("bateriaPct", a.bateriaPct);
+        a.bateriaOff = o.optInt("bateriaOff", a.bateriaOff);
+        a.bateriaOn = o.optInt("bateriaOn", a.bateriaOn);
+        a.despertador = o.optBoolean("despertador", false);
+        a.despertadorMin = o.optInt("despertadorMin", a.despertadorMin);
         a.periodos = Periodo.deArray(o.optJSONArray("periodos"));
         return a;
     }

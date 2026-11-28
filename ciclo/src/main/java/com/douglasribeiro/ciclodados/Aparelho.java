@@ -16,6 +16,11 @@ import android.provider.Settings;
 import android.telephony.TelephonyManager;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Leituras do estado do celular, usadas pelo serviço e pela tela de diagnóstico. */
 final class Aparelho {
@@ -81,6 +86,74 @@ final class Aparelho {
             return Boolean.TRUE.equals(m.invoke(wm));
         } catch (Exception ignored) {
             return false;
+        }
+    }
+
+    /** Música, podcast ou vídeo tocando (qualquer app), inclusive com a tela apagada. */
+    static boolean tocandoAudio(Context c) {
+        try {
+            return c.getSystemService(AudioManager.class).isMusicActive();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Nível da bateria em %, ou -1. */
+    static int bateria(Context c) {
+        try {
+            int v = c.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            return v > 0 && v <= 100 ? v : -1;
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** Hora do próximo despertador do relógio (qualquer app de alarme), ou 0. */
+    static long proximoDespertador(Context c) {
+        try {
+            android.app.AlarmManager.AlarmClockInfo i =
+                    c.getSystemService(android.app.AlarmManager.class).getNextAlarmClock();
+            return i != null ? i.getTriggerTime() : 0;
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /** Bytes recebidos + enviados pelo celular inteiro desde que ligou, ou -1 se não der para ler. */
+    static long bytes() {
+        long rx = android.net.TrafficStats.getTotalRxBytes(), tx = android.net.TrafficStats.getTotalTxBytes();
+        if (rx < 0 || tx < 0) return -1;
+        return rx + tx;
+    }
+
+    // ---------------- Bluetooth ----------------
+
+    /** Aparelhos Bluetooth conectados agora (endereço → nome). Mantido pelo serviço. */
+    private static final Map<String, String> BT = Collections.synchronizedMap(new HashMap<>());
+
+    static void btConectou(String endereco, String nome) {
+        if (endereco != null) BT.put(endereco, nome != null ? nome : endereco);
+    }
+
+    static void btDesconectou(String endereco) {
+        if (endereco != null) BT.remove(endereco);
+    }
+
+    static boolean btPermitido(Context c) {
+        return Build.VERSION.SDK_INT < 31 || c.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Algum dos aparelhos escolhidos (endereços separados por vírgula) está conectado? */
+    static boolean btConectado(String enderecos) {
+        if (enderecos == null || enderecos.isEmpty()) return false;
+        for (String e : enderecos.split(",")) if (!e.isEmpty() && BT.containsKey(e)) return true;
+        return false;
+    }
+
+    static List<String> btNomesConectados() {
+        synchronized (BT) {
+            return new ArrayList<>(BT.values());
         }
     }
 

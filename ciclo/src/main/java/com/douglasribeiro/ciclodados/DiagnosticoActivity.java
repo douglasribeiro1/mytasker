@@ -69,6 +69,20 @@ public class DiagnosticoActivity extends Activity {
         bv.addView(ui.botao("Copiar link", () -> ui.copiar(Atualizacao.PAGINA), false));
         v.addView(bv);
 
+        ui.rotulo(root, "Backup", "Copia todas as automações (palavras, tempos, condições e horários) "
+                + "como texto. Guarde numa nota ou mande para você mesmo. Para restaurar, copie o texto e "
+                + "toque em \"Restaurar\". Com o Pulso desligado, as automações atuais são substituídas.");
+        LinearLayout bk = ui.cartao(root);
+        LinearLayout bkb = new LinearLayout(this);
+        bkb.addView(ui.botao("Copiar", () -> {
+            getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+                    android.content.ClipData.newPlainText("Backup do Pulso", Backup.exportar(prefs)));
+            ui.toast("Backup copiado.");
+        }, false));
+        bkb.addView(ui.botao("Enviar", this::enviarBackup, false));
+        bkb.addView(ui.botao("Restaurar", this::restaurar, false));
+        bk.addView(bkb);
+
         root.addView(ui.botaoLargo("Atualizar diagnóstico", this::preencher, true));
         ui.mostrar(root);
     }
@@ -157,6 +171,13 @@ public class DiagnosticoActivity extends Activity {
         linha(estado, "Dados móveis", Aparelho.dadosLigados(this) ? "ligados" : "desligados");
         linha(estado, "Roteador Wi-Fi", Aparelho.roteadorLigado(this) ? "ligado" : "desligado");
         linha(estado, "Em chamada", Aparelho.emChamada(this) ? "sim" : "não");
+        linha(estado, "Tocando áudio", Aparelho.tocandoAudio(this) ? "sim" : "não");
+        int bat = Aparelho.bateria(this);
+        linha(estado, "Bateria", bat >= 0 ? bat + "%" : "?");
+        long desp = Aparelho.proximoDespertador(this);
+        linha(estado, "Próximo despertador", desp > 0 ? dataHora(desp) : "nenhum");
+        List<String> bt = Aparelho.btNomesConectados();
+        linha(estado, "Bluetooth", bt.isEmpty() ? "nenhum (dos escolhidos)" : String.join(", ", bt));
         long pausa = prefs.getLong("pausa_ate", 0);
         if (pausa > System.currentTimeMillis()) linha(estado, "Pausa", "até " + CicloService.hora(pausa));
 
@@ -266,6 +287,50 @@ public class DiagnosticoActivity extends Activity {
             else startActivity(new Intent(this, InstalarActivity.class));
             preencher();
         });
+    }
+
+    private static String dataHora(long t) {
+        long hoje = System.currentTimeMillis();
+        String dia = new java.text.SimpleDateFormat("dd/MM", java.util.Locale.ROOT).format(new java.util.Date(t));
+        String d0 = new java.text.SimpleDateFormat("dd/MM", java.util.Locale.ROOT).format(new java.util.Date(hoje));
+        return (dia.equals(d0) ? "hoje" : dia) + " " + CicloService.hora(t);
+    }
+
+    private void enviarBackup() {
+        Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "Backup do Pulso")
+                .putExtra(Intent.EXTRA_TEXT, Backup.exportar(prefs));
+        abrir(Intent.createChooser(i, "Enviar backup"));
+    }
+
+    private void restaurar() {
+        if (prefs.getBoolean("enabled", false)) {
+            ui.toast("Desligue o Pulso antes de restaurar.");
+            return;
+        }
+        android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+        CharSequence t = null;
+        if (cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+            t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+        }
+        List<Automacao> novas;
+        try {
+            novas = Backup.ler(t != null ? t.toString() : null);
+        } catch (IllegalArgumentException e) {
+            ui.toast(e.getMessage());
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Restaurar " + novas.size() + (novas.size() == 1 ? " automação?" : " automações?"))
+                .setMessage("As automações atuais serão substituídas.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Restaurar", (d, w) -> {
+                    Automacao.salvar(prefs, novas);
+                    Registro.add(this, "Backup restaurado (" + novas.size() + ").");
+                    ui.toast("Restaurado.");
+                    preencher();
+                })
+                .show();
     }
 
     /** Pede ao serviço para recolocar a notificação de estado e confere de novo. */

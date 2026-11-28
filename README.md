@@ -37,6 +37,10 @@ As palavras podem ser trocadas, desde que uma não esteja dentro da outra ("Desl
 
   Se dois horários se sobrepõem, vale o de cima.
 - Acender a tela, estar no Wi-Fi ou carregando volta ao normal. As três opções são configuráveis.
+- **Suspender a economia** (cada uma opcional): em chamadas, tocando música ou podcast, durante um envio ou download grande (mede 10 s antes de cortar e adia até 30 min) e com aparelhos Bluetooth escolhidos (carro, fone).
+- **Ajustes automáticos:** com bateria baixa, troca por um ciclo mais longo; volta ao normal alguns minutos antes do despertador.
+- **Relatório de bateria:** quanto a bateria cai por hora com a tela apagada, em economia e no normal (últimos 7 dias).
+- **Backup:** copia, envia e restaura as automações como texto (em Diagnóstico).
 - **Pausar 1 hora:** pelo app, pela notificação "Pulso" ou pelo botão do painel rápido. Na notificação, o botão vira "Retomar" e o texto mostra até que horas fica pausado.
 - **Conferência:** 1 min depois de voltar ao normal, confere se os dados voltaram. Se não voltaram, reenvia o sinal e, se ainda falhar, avisa.
 - **Respeita você:** se você mesmo desligou os dados, o Pulso não religa.

@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
 
     private ScrollView rolagem;
     private LinearLayout paginaInicio, paginaHistorico;
-    private TextView statusTitulo, statusDetalhe, logView;
+    private TextView statusTitulo, statusDetalhe, logView, consumo;
     private Button pausaBotao;
     private LinearLayout avisos, lista, atualizacao, semana;
     private TextView abaInicio, abaHistorico;
@@ -200,6 +200,20 @@ public class MainActivity extends Activity {
         semana.setOrientation(LinearLayout.VERTICAL);
         s.addView(semana);
 
+        LinearLayout cb = ui.cartao(pg);
+        LinearLayout tb = new LinearLayout(this);
+        tb.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tbt = ui.texto("Bateria", 17, ui.texto);
+        tbt.setTypeface(Typeface.DEFAULT_BOLD);
+        tb.addView(tbt);
+        tb.addView(ui.info("Bateria", "Quanto a bateria cai por hora com a tela apagada e fora da tomada, "
+                + "nos últimos 7 dias: com o Pulso em economia e com tudo normal. Assim dá para ver quanto "
+                + "o Pulso economiza de verdade. Começa a mostrar depois de 2 horas de cada."));
+        cb.addView(tb);
+        consumo = ui.texto("", 14, ui.texto);
+        consumo.setPadding(0, ui.dp(6), 0, 0);
+        cb.addView(consumo);
+
         LinearLayout r = ui.cartao(pg);
         LinearLayout topo = new LinearLayout(this);
         topo.setGravity(Gravity.CENTER_VERTICAL);
@@ -337,6 +351,7 @@ public class MainActivity extends Activity {
         if (!algum) {
             semana.addView(ui.texto("Nenhuma automação controla os dados móveis.", 13, ui.suave));
         }
+        consumo.setText(Consumo.resumo(this));
         String log = Registro.texto(this);
         logView.setText(log.isEmpty() ? "(vazio)" : log);
     }

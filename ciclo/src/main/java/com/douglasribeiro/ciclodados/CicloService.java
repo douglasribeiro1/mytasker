@@ -40,7 +40,8 @@ import java.util.Set;
  *   palavra de normal   ("Ativar")   → a rotina religa.
  * Um título só é publicado quando o sinal daquela automação muda, para não redisparar as outras rotinas.
  *
- * Quem manda, em ordem: pausa → chamada → roteador → carregando → Wi-Fi → horário da lista → tela → ciclo padrão.
+ * Quem manda, em ordem: pausa → chamada → roteador → Bluetooth → carregando → Wi-Fi → despertador → áudio →
+ * horário da lista → tela → ciclo padrão (mais longo com bateria baixa; adiado se houver transferência grande).
  */
 public class CicloService extends Service {
 
@@ -108,6 +109,42 @@ public class CicloService extends Service {
     /** Início/fim de chamada (Android 12+): reavalia logo, sem esperar o próximo ciclo. */
     private AudioManager.OnModeChangedListener modoAudio;
 
+    /** Começou ou parou de tocar música/vídeo: reavalia (espera assentar). */
+    private final AudioManager.AudioPlaybackCallback tocando = new AudioManager.AudioPlaybackCallback() {
+        @Override
+        public void onPlaybackConfigChanged(List<android.media.AudioPlaybackConfiguration> configs) {
+            h.removeCallbacks(reavaliarDepois);
+            h.postDelayed(reavaliarDepois, 3000);
+        }
+    };
+
+    /** Envio/download grande: medido em 10 s antes de entrar em economia. Acima disto (bytes/s), adia. */
+    private static final long TRANSFERENCIA_BPS = 50_000L;
+    private static final long MEDIR_MS = 10_000L;
+    /** Adia no máximo isto seguido, para nunca deixar de economizar. */
+    private static final long ADIAR_MAX_MS = 30 * 60_000L;
+    private final Set<Integer> medindo = new HashSet<>();
+
+    private boolean btRegistrado;
+    private final BroadcastReceiver receptorBt = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            android.bluetooth.BluetoothDevice d = intent.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE);
+            if (d == null) return;
+            try {
+                if (android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED.equals(intent.getAction())) {
+                    Aparelho.btConectou(d.getAddress(), d.getName());
+                } else {
+                    Aparelho.btDesconectou(d.getAddress());
+                }
+            } catch (SecurityException ignored) {
+                return;
+            }
+            h.removeCallbacks(reavaliarDepois);
+            h.postDelayed(reavaliarDepois, 2000);
+        }
+    };
+
     private final ConnectivityManager.NetworkCallback rede = new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network n) { depois(); }
         @Override public void onLost(Network n) { depois(); }
@@ -166,6 +203,7 @@ public class CicloService extends Service {
             action = prefs.getLong("pausa_ate", 0) > System.currentTimeMillis() ? ACTION_RETOMAR : ACTION_PAUSAR;
         }
         registrar();
+        registrarBluetooth();
         Atualizacao.automatico(this);
         List<Automacao> todas = Automacao.carregar(prefs);
         Automacao a = Automacao.porId(todas, id);
@@ -230,6 +268,7 @@ public class CicloService extends Service {
         f.addAction(Intent.ACTION_POWER_CONNECTED);
         f.addAction(Intent.ACTION_POWER_DISCONNECTED);
         f.addAction(Aparelho.ROTEADOR_ACAO);
+        f.addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receptor, f, Context.RECEIVER_EXPORTED);
         else registerReceiver(receptor, f);
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(rede);
@@ -240,6 +279,7 @@ public class CicloService extends Service {
             };
             getSystemService(AudioManager.class).addOnModeChangedListener(getMainExecutor(), modoAudio);
         }
+        getSystemService(AudioManager.class).registerAudioPlaybackCallback(tocando, h);
         registrado = true;
     }
 
@@ -257,8 +297,63 @@ public class CicloService extends Service {
             }
             modoAudio = null;
         }
+        try {
+            getSystemService(AudioManager.class).unregisterAudioPlaybackCallback(tocando);
+        } catch (RuntimeException ignored) {
+        }
+        if (btRegistrado) {
+            try {
+                unregisterReceiver(receptorBt);
+            } catch (RuntimeException ignored) {
+            }
+            btRegistrado = false;
+        }
         h.removeCallbacks(reavaliarDepois);
         registrado = false;
+    }
+
+    /**
+     * Acompanha os aparelhos Bluetooth conectados (só se alguma automação usa e há permissão).
+     * Ao começar, pergunta ao sistema quem já está conectado (áudio e chamadas: carro, fone).
+     */
+    private void registrarBluetooth() {
+        if (btRegistrado || !Aparelho.btPermitido(this)) return;
+        boolean usa = false;
+        for (Automacao a : Automacao.carregar(prefs)) if (a.ativo && a.bluetooth) usa = true;
+        if (!usa) return;
+        IntentFilter f = new IntentFilter();
+        f.addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED);
+        f.addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(receptorBt, f, Context.RECEIVER_EXPORTED);
+            else registerReceiver(receptorBt, f);
+            btRegistrado = true;
+            android.bluetooth.BluetoothAdapter ad =
+                    getSystemService(android.bluetooth.BluetoothManager.class).getAdapter();
+            if (ad == null || !ad.isEnabled()) return;
+            for (int perfil : new int[]{android.bluetooth.BluetoothProfile.A2DP, android.bluetooth.BluetoothProfile.HEADSET}) {
+                ad.getProfileProxy(this, new android.bluetooth.BluetoothProfile.ServiceListener() {
+                    @Override
+                    public void onServiceConnected(int p, android.bluetooth.BluetoothProfile proxy) {
+                        try {
+                            for (android.bluetooth.BluetoothDevice d : proxy.getConnectedDevices()) {
+                                Aparelho.btConectou(d.getAddress(), d.getName());
+                            }
+                            ad.closeProfileProxy(p, proxy);
+                        } catch (RuntimeException ignored) {
+                        }
+                        h.removeCallbacks(reavaliarDepois);
+                        h.postDelayed(reavaliarDepois, 1000);
+                    }
+
+                    @Override
+                    public void onServiceDisconnected(int p) {
+                    }
+                }, perfil);
+            }
+        } catch (RuntimeException e) {
+            Registro.add(this, "Bluetooth indisponível: " + e.getClass().getSimpleName() + ".");
+        }
     }
 
     // ---------------- Decisão ----------------
@@ -278,12 +373,21 @@ public class CicloService extends Service {
         } else if (a.roteador && Aparelho.roteadorLigado(this)) {
             modo = M_NORMAL;
             motivo = "Roteador Wi-Fi ligado";
+        } else if (a.bluetooth && Aparelho.btConectado(a.btEnderecos)) {
+            modo = M_NORMAL;
+            motivo = "Bluetooth conectado";
         } else if (a.carregando && carregando()) {
             modo = M_NORMAL;
             motivo = "Carregando";
         } else if (a.wifi && wifiConectado()) {
             modo = M_NORMAL;
             motivo = "No Wi-Fi";
+        } else if (perto(a, agora)) {
+            modo = M_NORMAL;
+            motivo = "Despertador às " + hora(Aparelho.proximoDespertador(this));
+        } else if (a.audio && Aparelho.tocandoAudio(this)) {
+            modo = M_NORMAL;
+            motivo = "Tocando áudio";
         } else if (periodo != null && Periodo.NORMAL.equals(periodo.modo)) {
             modo = M_NORMAL;
             motivo = "Horário \"" + periodo.nome + "\": sem ciclo";
@@ -296,6 +400,10 @@ public class CicloService extends Service {
                 offMin = periodo.off;
                 onMin = periodo.on;
             }
+            if (bateriaBaixa(a)) {
+                offMin = a.bateriaOff;
+                onMin = a.bateriaOn;
+            }
             if (interrompe(a)) {
                 modo = M_NORMAL;
                 motivo = Automacao.SAIR_DESBLOQUEIO.equals(a.sair) ? "Celular desbloqueado" : "Aguardando a tela apagar";
@@ -306,10 +414,30 @@ public class CicloService extends Service {
         }
     }
 
+    /** Faltam poucos minutos para o despertador (e ele ainda não tocou)? */
+    private boolean perto(Automacao a, long agora) {
+        if (!a.despertador) return false;
+        long t = Aparelho.proximoDespertador(this);
+        return t > agora && t - agora <= a.despertadorMin * 60_000L;
+    }
+
+    private boolean bateriaBaixa(Automacao a) {
+        if (!a.bateria || carregando()) return false;
+        int b = Aparelho.bateria(this);
+        return b >= 0 && b <= a.bateriaPct;
+    }
+
+    /** Algum sinal de economia no ar agora (para o relatório de bateria). */
+    private boolean algumOff() {
+        for (Automacao a : Automacao.carregar(prefs)) if (a.ativo && sinalOff(a)) return true;
+        return false;
+    }
+
     /** Ajusta todas as automações ao estado atual. Pode ser chamado a qualquer momento. */
     private void reavaliarTodas() {
         if (!prefs.getBoolean("enabled", false)) return;
         if (prefs.getLong("inicio_ate", 0) > 0) return; // ainda esperando as rotinas carregarem
+        Consumo.marcar(this, algumOff());
         List<Automacao> todas = Automacao.carregar(prefs);
         Set<String> vivas = new HashSet<>();
         for (Automacao a : todas) {
@@ -415,7 +543,9 @@ public class CicloService extends Service {
             // Se o alarme da conferência se perdeu (atrasou mais de 10 s), a rede de segurança assume.
             boolean conferindo = !prefs.getString(k + "check", "").isEmpty()
                     && prefs.getLong(k + "check_em", 0) > System.currentTimeMillis() - 10_000L;
-            switch (prefs.getInt(k + "step", IDLE)) {
+            int passo = prefs.getInt(k + "step", IDLE);
+            if ((passo == ESPERA || passo == ON) && adiarPorTransferencia(a)) return;
+            switch (passo) {
                 case ESPERA:
                 case ON:
                     // Rede de segurança sem custo: aproveita o despertar do ciclo para conferir a fase que acabou.
@@ -458,6 +588,62 @@ public class CicloService extends Service {
         } finally {
             if (wl.isHeld()) wl.release();
         }
+    }
+
+    /**
+     * Antes de entrar em economia: mede o tráfego por 10 s. Envio/download grande → adia 2 min
+     * (no máximo 30 min seguidos). Devolve true se o tick foi adiado ou está medindo.
+     */
+    private boolean adiarPorTransferencia(Automacao a) {
+        String k = a.k();
+        if (!a.transferencia) return false;
+        long agora = System.currentTimeMillis();
+        long desde = prefs.getLong(k + "adiado_desde", 0);
+        if (desde > 0 && agora - desde > ADIAR_MAX_MS + 10 * 60_000L) {
+            desde = 0; // sobra de um adiamento antigo (o celular foi usado no meio): começa de novo
+            prefs.edit().remove(k + "adiado_desde").apply();
+        }
+        if (desde > 0 && agora - desde > ADIAR_MAX_MS) {
+            prefs.edit().remove(k + "adiado_desde").putLong(k + "medido_em", agora).apply();
+            Registro.add(this, a.nome + ": transferência longa; economia mesmo assim.");
+            return false;
+        }
+        if (agora - prefs.getLong(k + "medido_em", 0) < 60_000L) return false; // acabou de medir: segue
+        if (medindo.contains(a.id)) return true;
+        long b0 = Aparelho.bytes();
+        if (b0 < 0) return false;
+        medindo.add(a.id);
+        agendarTick(a, 1); // se o app for fechado no meio da medição, o ciclo não para
+        PowerManager.WakeLock wl = getSystemService(PowerManager.class)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pulso:medir");
+        wl.acquire(MEDIR_MS + 10_000L);
+        int id = a.id;
+        h.postDelayed(() -> {
+            try {
+                medindo.remove(id);
+                long b1 = Aparelho.bytes();
+                Automacao x = Automacao.porId(Automacao.carregar(prefs), id);
+                if (x == null || !x.ativo || !prefs.getBoolean("enabled", false)) return;
+                long bps = b1 < 0 ? 0 : (b1 - b0) * 1000 / MEDIR_MS;
+                if (bps > TRANSFERENCIA_BPS) {
+                    if (prefs.getLong(x.k() + "adiado_desde", 0) <= 0) {
+                        prefs.edit().putLong(x.k() + "adiado_desde", System.currentTimeMillis()).apply();
+                        Registro.add(this, x.nome + ": transferência em andamento (" + bps / 1000
+                                + " KB/s); economia adiada.");
+                    }
+                    motivo = "Transferência em andamento";
+                    agendarTick(x, 2);
+                    fase(x, "espera", 2);
+                } else {
+                    prefs.edit().remove(x.k() + "adiado_desde")
+                            .putLong(x.k() + "medido_em", System.currentTimeMillis()).apply();
+                    tick(x);
+                }
+            } finally {
+                if (wl.isHeld()) wl.release();
+            }
+        }, MEDIR_MS);
+        return true;
     }
 
     /**
@@ -575,13 +761,17 @@ public class CicloService extends Service {
     }
 
     private void enviarDesligar(Automacao a, String detalhe) {
+        boolean mudou = !sinalOff(a);
         prefs.edit().putString(a.k() + "sinal", "off").remove(a.k() + "ok").remove(a.k() + "alertado").apply();
+        if (mudou) Consumo.marcar(this, algumOff()); // fecha o trecho anterior; o novo já conta como economia
         if (a.dados) Estatistica.inicio(prefs, a.k(), System.currentTimeMillis());
         publicar(a, a.off, detalhe);
     }
 
     private void enviarAtivar(Automacao a, String detalhe) {
+        boolean mudou = sinalOff(a);
         prefs.edit().putString(a.k() + "sinal", "on").remove(a.k() + "ok").remove(a.k() + "alertado").apply();
+        if (mudou) Consumo.marcar(this, algumOff());
         Estatistica.fim(prefs, a.k(), System.currentTimeMillis());
         publicar(a, a.on, detalhe);
     }
@@ -873,8 +1063,14 @@ public class CicloService extends Service {
     private void agendarMudanca(List<Automacao> todas) {
         long agora = System.currentTimeMillis();
         long prox = Long.MAX_VALUE;
+        long desp = Aparelho.proximoDespertador(this);
         for (Automacao a : todas) {
-            if (a.ativo) prox = Math.min(prox, Periodo.proximaMudanca(a.periodos, agora));
+            if (!a.ativo) continue;
+            prox = Math.min(prox, Periodo.proximaMudanca(a.periodos, agora));
+            if (a.despertador && desp > agora) {
+                long antes = desp - a.despertadorMin * 60_000L;
+                prox = Math.min(prox, antes > agora ? antes : desp);
+            }
         }
         long pausa = prefs.getLong("pausa_ate", 0);
         if (pausa > agora) prox = Math.min(prox, pausa);
@@ -905,6 +1101,7 @@ public class CicloService extends Service {
         prefs.edit().remove("inicio_ate").apply();
         desregistrar();
         motivo = "";
+        Consumo.parar(this);
         if (anotar) Registro.add(this, "Pulso desligado.");
         boolean algumOff = false;
         for (Automacao a : Automacao.carregar(prefs)) {

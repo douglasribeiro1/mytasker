@@ -35,7 +35,12 @@ public class AutomacaoActivity extends Activity {
     private List<Periodo> periodos;
 
     private EditText nome, palavraOff, palavraOn, espera, off, on;
-    private CheckBox ativo, dados, wifi, carregando, chamada, roteador;
+    private CheckBox ativo, dados, wifi, carregando, chamada, roteador, audio, transferencia, bluetooth,
+            bateria, despertador;
+    private EditText bateriaPct, bateriaOff, bateriaOn, despertadorMin;
+    private String btEnd = "", btNom = "";
+    private TextView btResumo;
+    private static final int REQ_BT = 7;
     private RadioGroup sair;
     private RadioButton sairTela, sairDesbloqueio, sairNunca;
     private LinearLayout lista;
@@ -94,31 +99,65 @@ public class AutomacaoActivity extends Activity {
         off = ui.numero(t, "Economia (min)", a.offMin);
         on = ui.numero(t, "Normal (min)", a.onMin);
 
-        ui.rotulo(root, "Condições", "Sair da economia:\n"
+        ui.rotulo(root, "Sair da economia", "Quando o celular é usado:\n"
                 + "• Ao acender a tela: qualquer toque na tela volta ao normal.\n"
                 + "• Ao desbloquear: olhar as horas não interrompe.\n"
-                + "• Nunca: o ciclo segue mesmo com o celular em uso.\n\n"
-                + "\"Controla os dados móveis\": o app confere cada sinal (reenvia e avisa com som se a rotina "
-                + "falhar), pergunta se você quer parar quando os dados são desligados por fora e mostra o "
-                + "tempo em economia.\n\n"
-                + "Se a rotina desliga o Wi-Fi, não marque \"Sem economia no Wi-Fi\".");
-        LinearLayout cond = ui.cartao(root);
-        cond.addView(ui.texto("Sair da economia", 13, ui.suave));
+                + "• Nunca: o ciclo segue mesmo com o celular em uso.");
+        LinearLayout cSair = ui.cartao(root);
         sair = new RadioGroup(this);
         sairTela = radio(sair, "Ao acender a tela");
         sairDesbloqueio = radio(sair, "Ao desbloquear");
         sairNunca = radio(sair, "Nunca");
         sair.check(Automacao.SAIR_DESBLOQUEIO.equals(a.sair) ? sairDesbloqueio.getId()
                 : Automacao.SAIR_NUNCA.equals(a.sair) ? sairNunca.getId() : sairTela.getId());
-        cond.addView(sair);
-        wifi = ui.caixa(cond, "Sem economia no Wi-Fi", a.wifi);
-        carregando = ui.caixa(cond, "Sem economia carregando", a.carregando);
-        chamada = ui.caixa(cond, "Sem economia em chamadas", a.chamada);
-        roteador = ui.caixa(cond, "Sem economia com o roteador ligado", a.roteador);
-        dados = ui.caixa(cond, "Controla os dados móveis", a.dados);
+        cSair.addView(sair);
+
+        ui.rotulo(root, "Suspender a economia", "Enquanto uma destas situações durar, fica tudo normal.\n\n"
+                + "• Chamadas: ligação comum, WhatsApp, Meet e outros.\n"
+                + "• Música ou podcast: qualquer app tocando áudio, mesmo com a tela apagada.\n"
+                + "• Envio ou download: antes de cortar, o Pulso mede o tráfego por 10 s. Se estiver "
+                + "passando muita coisa (backup, vídeo subindo), adia de 2 em 2 min, no máximo 30 min.\n"
+                + "• Bluetooth: só os aparelhos que você escolher (o carro, um fone).\n\n"
+                + "Se a rotina desliga o Wi-Fi, não marque \"No Wi-Fi\".");
+        LinearLayout cSusp = ui.cartao(root);
+        chamada = ui.caixa(cSusp, "Em chamadas", a.chamada);
+        audio = ui.caixa(cSusp, "Tocando música ou podcast", a.audio);
+        transferencia = ui.caixa(cSusp, "Enviando ou baixando arquivos", a.transferencia);
+        wifi = ui.caixa(cSusp, "No Wi-Fi", a.wifi);
+        carregando = ui.caixa(cSusp, "Carregando", a.carregando);
+        roteador = ui.caixa(cSusp, "Com o roteador ligado", a.roteador);
+        bluetooth = ui.caixa(cSusp, "Com Bluetooth conectado", a.bluetooth);
+        LinearLayout btExtra = sub(cSusp, bluetooth);
+        btEnd = a.btEnderecos;
+        btNom = a.btNomes;
+        btResumo = ui.texto("", 13, ui.suave);
+        btExtra.addView(btResumo);
+        btExtra.addView(ui.botao("Escolher aparelhos", this::pedirBt, false));
+        mostrarBt();
+
+        ui.rotulo(root, "Ajustes automáticos", "• Bateria baixa: fora da tomada e abaixo da porcentagem, "
+                + "o ciclo padrão troca pelo ciclo daqui (economia mais longa).\n"
+                + "• Despertador: alguns minutos antes do alarme do relógio, volta ao normal, para as "
+                + "mensagens da madrugada chegarem antes de você acordar. Vale mesmo nos horários de "
+                + "economia.");
+        LinearLayout cAjuste = ui.cartao(root);
+        bateria = ui.caixa(cAjuste, "Bateria baixa: ciclo mais longo", a.bateria);
+        LinearLayout batExtra = sub(cAjuste, bateria);
+        bateriaPct = ui.numero(batExtra, "Abaixo de (%)", a.bateriaPct);
+        bateriaOff = ui.numero(batExtra, "Economia (min)", a.bateriaOff);
+        bateriaOn = ui.numero(batExtra, "Normal (min)", a.bateriaOn);
+        despertador = ui.caixa(cAjuste, "Normal antes do despertador", a.despertador);
+        LinearLayout despExtra = sub(cAjuste, despertador);
+        despertadorMin = ui.numero(despExtra, "Minutos antes", a.despertadorMin);
+
+        ui.rotulo(root, "Dados móveis", "Marque se esta automação liga e desliga os dados móveis. Aí o "
+                + "Pulso confere cada sinal (reenvia e avisa com som se a rotina falhar), pergunta se você "
+                + "quer parar quando os dados são desligados por fora e mostra o tempo em economia.");
+        LinearLayout cDados = ui.cartao(root);
+        dados = ui.caixa(cDados, "Controla os dados móveis", a.dados);
 
         ui.rotulo(root, "Horários", "Fora dos horários vale o ciclo padrão. Se dois se sobrepõem, vale o "
-                + "primeiro da lista (use ↑ para reordenar).\n\nChamadas cobrem ligação, WhatsApp e outros apps.");
+                + "primeiro da lista (use ↑ para reordenar).");
         LinearLayout h = ui.cartao(root);
         lista = new LinearLayout(this);
         lista.setOrientation(LinearLayout.VERTICAL);
@@ -148,6 +187,20 @@ public class AutomacaoActivity extends Activity {
             ui.toast("Tempos inválidos: espera 0–120 min; economia e normal 1–1440 min.");
             return;
         }
+        Integer bPct = Ui.ler(bateriaPct, 1, 99), bOff = Ui.ler(bateriaOff, 1, 1440), bOn = Ui.ler(bateriaOn, 1, 1440);
+        if (bateria.isChecked() && (bPct == null || bOff == null || bOn == null)) {
+            ui.toast("Bateria baixa: porcentagem 1–99; economia e normal 1–1440 min.");
+            return;
+        }
+        Integer dMin = Ui.ler(despertadorMin, 1, 120);
+        if (despertador.isChecked() && dMin == null) {
+            ui.toast("Despertador: de 1 a 120 minutos antes.");
+            return;
+        }
+        if (bluetooth.isChecked() && btEnd.isEmpty()) {
+            ui.toast("Escolha pelo menos um aparelho Bluetooth.");
+            return;
+        }
         String n = nome.getText().toString().trim();
         if (n.isEmpty()) {
             ui.toast("Dê um nome à automação.");
@@ -171,6 +224,17 @@ public class AutomacaoActivity extends Activity {
         a.carregando = carregando.isChecked();
         a.chamada = chamada.isChecked();
         a.roteador = roteador.isChecked();
+        a.audio = audio.isChecked();
+        a.transferencia = transferencia.isChecked();
+        a.bluetooth = bluetooth.isChecked();
+        a.btEnderecos = btEnd;
+        a.btNomes = btNom;
+        a.bateria = bateria.isChecked();
+        if (bPct != null) a.bateriaPct = bPct;
+        if (bOff != null) a.bateriaOff = bOff;
+        if (bOn != null) a.bateriaOn = bOn;
+        a.despertador = despertador.isChecked();
+        if (dMin != null) a.despertadorMin = dMin;
         a.periodos = periodos;
         if (antiga != null) todas.set(todas.indexOf(antiga), a);
         else todas.add(a);
@@ -189,6 +253,83 @@ public class AutomacaoActivity extends Activity {
         avisarServico();
         ui.toast(trocouPalavras || nova ? "Salvo. Agora crie/atualize as rotinas com essas palavras." : "Salvo.");
         finish();
+    }
+
+    /** Campos extras que só aparecem com a caixa marcada. */
+    private LinearLayout sub(LinearLayout pai, CheckBox c) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(ui.dp(32), 0, 0, ui.dp(6));
+        l.setVisibility(c.isChecked() ? View.VISIBLE : View.GONE);
+        pai.addView(l);
+        c.setOnCheckedChangeListener((b, on) -> l.setVisibility(on ? View.VISIBLE : View.GONE));
+        return l;
+    }
+
+    // ---------------- Bluetooth ----------------
+
+    private void mostrarBt() {
+        btResumo.setText(btNom.isEmpty() ? "Nenhum aparelho escolhido." : btNom.replace(",", ", "));
+    }
+
+    private void pedirBt() {
+        if (!Aparelho.btPermitido(this)) {
+            requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT}, REQ_BT);
+            return;
+        }
+        escolherBt();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode != REQ_BT) return;
+        if (Aparelho.btPermitido(this)) escolherBt();
+        else ui.toast("Sem a permissão de Bluetooth o Pulso não vê os aparelhos.");
+    }
+
+    private void escolherBt() {
+        List<String> ends = new ArrayList<>(), nomes = new ArrayList<>();
+        try {
+            android.bluetooth.BluetoothAdapter ad =
+                    getSystemService(android.bluetooth.BluetoothManager.class).getAdapter();
+            if (ad != null) {
+                for (android.bluetooth.BluetoothDevice d : ad.getBondedDevices()) {
+                    ends.add(d.getAddress());
+                    String n = d.getName();
+                    nomes.add(n != null ? n.replace(",", " ") : d.getAddress());
+                }
+            }
+        } catch (RuntimeException e) {
+            ui.toast("Não consegui ler os aparelhos Bluetooth.");
+            return;
+        }
+        if (ends.isEmpty()) {
+            ui.toast("Nenhum aparelho pareado. Pareie o carro ou o fone nas configurações de Bluetooth.");
+            return;
+        }
+        List<String> atuais = java.util.Arrays.asList(btEnd.split(","));
+        boolean[] marcado = new boolean[ends.size()];
+        for (int i = 0; i < ends.size(); i++) marcado[i] = atuais.contains(ends.get(i));
+        new AlertDialog.Builder(this)
+                .setTitle("Aparelhos Bluetooth")
+                .setMultiChoiceItems(nomes.toArray(new String[0]), marcado, (d, i, v) -> marcado[i] = v)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("OK", (d, w) -> {
+                    StringBuilder e = new StringBuilder(), n = new StringBuilder();
+                    for (int i = 0; i < ends.size(); i++) {
+                        if (!marcado[i]) continue;
+                        if (e.length() > 0) {
+                            e.append(',');
+                            n.append(',');
+                        }
+                        e.append(ends.get(i));
+                        n.append(nomes.get(i));
+                    }
+                    btEnd = e.toString();
+                    btNom = n.toString();
+                    mostrarBt();
+                })
+                .show();
     }
 
     private RadioButton radio(RadioGroup g, String texto) {
