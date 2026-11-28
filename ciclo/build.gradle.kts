@@ -4,7 +4,7 @@ plugins {
     id("com.android.application")
 }
 
-// Assinatura de release. Lê keystore.properties (fora do Git). Sem esse arquivo, o build de release sai sem assinatura.
+// Mesma chave do MyTasker (keystore.properties gerado pelo GitHub Actions a partir dos secrets).
 val keystoreProps = Properties().apply {
     val file = rootProject.file("keystore.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -12,21 +12,16 @@ val keystoreProps = Properties().apply {
 val hasReleaseKey = keystoreProps.containsKey("storeFile")
 
 android {
-    namespace = "com.douglasribeiro.mytasker"
+    namespace = "com.douglasribeiro.ciclodados"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.douglasribeiro.mytasker"
+        applicationId = "com.douglasribeiro.ciclodados"
         minSdk = 26
         targetSdk = 36
-        // No GitHub Actions usa o número da execução, que sempre aumenta: o Android instala por cima sem desinstalar.
         val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = 100 + run
-        versionName = "1.1.$run"
-    }
-
-    buildFeatures {
-        aidl = true
+        versionName = "1.0.$run"
     }
 
     signingConfigs {
@@ -53,9 +48,4 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-}
-
-dependencies {
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
 }
